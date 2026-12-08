@@ -16,6 +16,7 @@ public static class DbContextExtensions
             {
                 if (license.Product is not null) existing.Product = license.Product;
                 if (license.ExpiredAt is not null) existing.ExpiredAt = license.ExpiredAt;
+                if (license.ParentType is not null) existing.ParentType = license.ParentType;
                 if (license.ParentCode is not null) existing.ParentCode = license.ParentCode;
             }
         }
