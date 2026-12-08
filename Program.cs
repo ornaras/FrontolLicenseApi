@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using MySql.Data.MySqlClient;
 using Npgsql;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -56,7 +57,6 @@ builder.Services.AddDbContext<ApplicationDbContext>(opts =>
 });
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
-builder.Services.AddSwaggerGen();
 builder.Services.AddHttpClient(FrontolLicenseFetcher.ClientKey, c =>
 {
 #pragma warning disable S1075
@@ -71,8 +71,7 @@ app.UseHttpsRedirection();
 app.UseAuthorization();
 
 app.MapOpenApi();
-app.MapSwagger();
-app.MapSwaggerUI();
+app.MapScalarApiReference();
 app.MapControllers();
 
 await app.RunAsync();
