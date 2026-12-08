@@ -12,7 +12,10 @@ builder.Services.AddDbContext<ApplicationDbContext>(opts =>
     var connString = builder.Configuration.GetConnectionString("Application");
     opts.UseSqlite(connString);
 });
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddJsonOptions(options =>
+{
+    options.JsonSerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull;
+});
 builder.Services.AddOpenApi();
 builder.Services.AddHttpClient(FrontolLicenseFetcher.ClientKey, c =>
 {
