@@ -7,7 +7,11 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<FrontolConfiguration>(builder.Configuration.GetSection(FrontolConfiguration.SectionName));
 
-builder.Services.AddDbContext<ApplicationDbContext>(opts => opts.UseSqlite("Data Source=data"));
+builder.Services.AddDbContext<ApplicationDbContext>(opts =>
+{
+    var connString = builder.Configuration.GetConnectionString("Application");
+    opts.UseSqlite(connString);
+});
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddHttpClient(FrontolLicenseFetcher.ClientKey, c =>
