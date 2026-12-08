@@ -1,6 +1,6 @@
-﻿using FrontolLicenseApi.Models;
+﻿using FrontolLicenseApi.Extensions;
+using FrontolLicenseApi.Models;
 using FrontolLicenseApi.Models.Query;
-using FrontolLicenseApi.Models.Request;
 using FrontolLicenseApi.Models.Response;
 using FrontolLicenseApi.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -35,6 +35,20 @@ public sealed partial class LicensesController : ControllerBase
         return Ok(new PagedResult<AllLicensesResponseItem>(
             Items: list, Page: query.Page, PageSize: query.PageSize, FilteredCount: filteredCount,
             TotalCount: await db.Licenses.AsNoTracking().CountAsync(cancellationToken)));
+    }
+
+    [HttpGet("{code:regex(^([[A-Za-z0-9]]{{5}}-){{3}}[[A-Za-z0-9]]{{5}}$)}")]
+    [ProducesResponseType<DetailLicense>(StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/json")]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DetailLicense>> GetByCode(
+        string code,
+        ApplicationDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var result = await db.GetDetailLicense(code, cancellationToken);
+        if (result is null) return NotFound();
+        return Ok(result);
     }
 
     [HttpGet("products")]
@@ -85,7 +99,6 @@ public sealed partial class LicensesController : ControllerBase
 
             builder.Append(item);
         }
-        //return Ok(builder.ToString());
         return Content(builder.ToString(), "text/html; charset=utf-8");
     }
 
