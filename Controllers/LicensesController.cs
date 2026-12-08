@@ -1,10 +1,10 @@
-﻿using FrontolLicenseApi.Configurations;
-using FrontolLicenseApi.Models;
+﻿using FrontolLicenseApi.Models;
+using FrontolLicenseApi.Models.Query;
 using FrontolLicenseApi.Models.Request;
 using FrontolLicenseApi.Models.Response;
 using FrontolLicenseApi.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
+using Microsoft.EntityFrameworkCore;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -15,47 +15,65 @@ namespace FrontolLicenseApi.Controllers;
 public sealed partial class LicensesController : ControllerBase
 {
     [HttpGet]
-    [ProducesResponseType<GetAllLicensesResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
-    public IResult GetAllLicenses(ApplicationDbContext ctx, [FromQuery] int size = 100, [FromQuery] int page = 0, [FromQuery] string[]? products = null)
+    [ProducesResponseType<PagedResult<AllLicensesResponseItem>>(StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/json")]
+    public async Task<ActionResult<PagedResult<AllLicensesResponseItem>>> GetAllLicenses(
+        [FromQuery] GetAllLicensesQuery query, 
+        ApplicationDbContext db, 
+        CancellationToken cancellationToken)
     {
-        if (size <= 0 || size > 100)
-            return Results.BadRequest(new ErrorResponse("Значение size должно находиться в диапазоне от 0 до 100 (включительно)"));
-        if (page < 0)
-            return Results.BadRequest(new ErrorResponse("Значение page должно быть не отрицательным."));
+        IQueryable<License> licenses = db.Licenses.Include(l => l.Product).AsNoTracking();
+        if (query.ProductIds is { Length: > 0 } productIds)
+            licenses = licenses.Where(l => l.Product != null && productIds.Contains(l.Product.Id));
+        var filteredCount = await licenses.CountAsync(cancellationToken);
+        licenses = licenses.Skip(query.Page * query.PageSize).Take(query.PageSize);
 
-        IQueryable<License> licenses = ctx.Licenses;
-        if (products is { Length: > 0 } _products)
-            licenses = licenses.Where(l => l.Product != null && _products.Contains(l.Product.Id));
+        var list = new List<AllLicensesResponseItem>(query.PageSize);
+        await foreach (var license in licenses.AsAsyncEnumerable())
+            list.Add(new AllLicensesResponseItem(license.Code, license.Product?.Id, license.ExpiredAt, license.ParentCode));
 
-        return Results.Ok(new GetAllLicensesResponse
-        {
-            TotalCount = ctx.Licenses.Count(),
-            FilteredCount = licenses.Count(),
-            Licenses = licenses
-                .Skip(page * size).Take(size)
-                .Select(l => new GetAllLicensesResponse.LicenseData(l))
-        });
+        return Ok(new PagedResult<AllLicensesResponseItem>(
+            Items: list, Page: query.Page, PageSize: query.PageSize, FilteredCount: filteredCount,
+            TotalCount: await db.Licenses.AsNoTracking().CountAsync(cancellationToken)));
     }
 
     [HttpGet("products")]
-    public IEnumerable<Product> GetProducts(ApplicationDbContext ctx) => ctx.Products;
+    [ProducesResponseType<PagedResult<AllFrontolProductsResponseItem>>(StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/json")]
+    public async Task<ActionResult<PagedResult<AllFrontolProductsResponseItem>>> GetAllFrontolProducts(
+        [FromQuery] PaginationQuery query,
+        ApplicationDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var items = new List<AllFrontolProductsResponseItem>(query.PageSize);
+        var products = db.Products.AsTracking();
+        var totalCount = await products.CountAsync(cancellationToken);
+
+        products = products.Skip(query.Page * query.PageSize).Take(query.PageSize);
+        await foreach (var product in products.AsAsyncEnumerable())
+            items.Add(new AllFrontolProductsResponseItem(product.Id, product.DisplayName));
+
+        return Ok(new PagedResult<AllFrontolProductsResponseItem>
+            (items, totalCount, totalCount, query.Page, query.PageSize));
+    }
 
     [HttpPost("planfix")]
-    [ProducesResponseType<QueryPlanfixResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
-    public IResult QueryPlanfix(ApplicationDbContext ctx, [FromBody] QueryPlanfixRequest body)
+    [ProducesResponseType<QueryPlanfixResponse>(StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult<QueryPlanfixResponse>> QueryPlanfix(
+        [FromBody] QueryPlanfixRequest body,
+        ApplicationDbContext db, 
+        CancellationToken cancellationToken)
     {
         var matches = LicenseCodeRegex().Matches(body.TaskDescription);
-        if (matches.Count == 0) 
-            return BadRequest(new ErrorResponse(Constants.Locales.MissingLicenseInQueryPlanfixRequest));
+        if (matches.Count == 0) return NoContent();
         var builder = new StringBuilder(Constants.Locales.LicenseInfoHeader);
         foreach(var licenseCode in matches.Select(l => l.Value))
         {
             var item = Constants.Locales.LicenseInfoItem;
             item = item.Replace("{Code}", licenseCode);
 
-            var license = ctx.Licenses.FirstOrDefault(l => l.Code == licenseCode);
+            var license = await db.Licenses.FirstOrDefaultAsync(l => l.Code == licenseCode, cancellationToken);
             item = item.Replace("{ExpiredAt}", license?.ExpiredAt?.ToString("dd/MM/yyyy") ?? "-");
 
             if (license is null) item = item.Replace("{Status}", Constants.Locales.LicenseStatusNotFound);
@@ -65,7 +83,7 @@ public sealed partial class LicensesController : ControllerBase
 
             builder.Append(item);
         }
-        return Results.Ok(new QueryPlanfixResponse(builder.ToString()));
+        return Ok(new QueryPlanfixResponse(builder.ToString()));
     }
 
     [GeneratedRegex(@"([A-Za-z0-9]{5}-){3}[A-Za-z0-9]{5}")]
