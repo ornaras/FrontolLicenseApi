@@ -58,14 +58,16 @@ public sealed partial class LicensesController : ControllerBase
     }
 
     [HttpPost("planfix")]
-    [ProducesResponseType<QueryPlanfixResponse>(StatusCodes.Status200OK, "application/json")]
+    [Consumes("multipart/form-data")]
+    [Produces("text/html")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<ActionResult<QueryPlanfixResponse>> QueryPlanfix(
-        [FromBody] QueryPlanfixRequest body,
+    public async Task<IActionResult> QueryPlanfix(
+        [FromForm] string taskDescription,
         ApplicationDbContext db, 
         CancellationToken cancellationToken)
     {
-        var matches = LicenseCodeRegex().Matches(body.TaskDescription);
+        var matches = LicenseCodeRegex().Matches(taskDescription);
         if (matches.Count == 0) return NoContent();
         var builder = new StringBuilder(Constants.Locales.LicenseInfoHeader);
         foreach(var licenseCode in matches.Select(l => l.Value))
@@ -83,7 +85,8 @@ public sealed partial class LicensesController : ControllerBase
 
             builder.Append(item);
         }
-        return Ok(new QueryPlanfixResponse(builder.ToString()));
+        //return Ok(builder.ToString());
+        return Content(builder.ToString(), "text/html; charset=utf-8");
     }
 
     [GeneratedRegex(@"([A-Za-z0-9]{5}-){3}[A-Za-z0-9]{5}")]
