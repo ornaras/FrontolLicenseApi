@@ -44,24 +44,24 @@ public sealed partial class LicensesController : ControllerBase
     [HttpPost("planfix")]
     [ProducesResponseType<QueryPlanfixResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
-    public IResult QueryPlanfix(ApplicationDbContext ctx, IOptions<LocalesConfiguration> options, [FromBody] QueryPlanfixRequest body)
+    public IResult QueryPlanfix(ApplicationDbContext ctx, [FromBody] QueryPlanfixRequest body)
     {
-        var locales = options.Value;
         var matches = LicenseCodeRegex().Matches(body.TaskDescription);
-        if (matches.Count == 0) return Results.BadRequest(new ErrorResponse("В описании отсутствуют коды лицензий Frontol."));
-        var builder = new StringBuilder(locales.LicenseInfoHeader);
+        if (matches.Count == 0) 
+            return BadRequest(new ErrorResponse(Constants.Locales.MissingLicenseInQueryPlanfixRequest));
+        var builder = new StringBuilder(Constants.Locales.LicenseInfoHeader);
         foreach(var licenseCode in matches.Select(l => l.Value))
         {
-            var item = locales.LicenseInfoItem;
+            var item = Constants.Locales.LicenseInfoItem;
             item = item.Replace("{Code}", licenseCode);
 
             var license = ctx.Licenses.FirstOrDefault(l => l.Code == licenseCode);
             item = item.Replace("{ExpiredAt}", license?.ExpiredAt?.ToString("dd/MM/yyyy") ?? "-");
 
-            if (license is null) item = item.Replace("{Status}", locales.LicenseStatusNotFound);
+            if (license is null) item = item.Replace("{Status}", Constants.Locales.LicenseStatusNotFound);
             else if (license.ExpiredAt is null || license.ExpiredAt.Value > DateOnly.FromDateTime(DateTime.Today))
-                item = item.Replace("{Status}", locales.LicenseStatusHealthy);
-            else item = item.Replace("{Status}", locales.LicenseStatusExpired);
+                item = item.Replace("{Status}", Constants.Locales.LicenseStatusHealthy);
+            else item = item.Replace("{Status}", Constants.Locales.LicenseStatusExpired);
 
             builder.Append(item);
         }

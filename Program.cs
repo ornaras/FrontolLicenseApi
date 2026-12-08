@@ -6,7 +6,6 @@ using Scalar.AspNetCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<FrontolConfiguration>(builder.Configuration.GetSection(FrontolConfiguration.SectionName));
-builder.Services.Configure<LocalesConfiguration>(builder.Configuration.GetSection(LocalesConfiguration.SectionName));
 
 builder.Services.AddDbContext<ApplicationDbContext>(opts => opts.UseSqlite("Data Source=data"));
 builder.Services.AddControllers();
